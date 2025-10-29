@@ -1,0 +1,113 @@
+﻿<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Service Status</title>
+    <meta name="description" content="Live status of services and endpoints." />
+    <style>
+      :root{--bg:#0b0c10;--paper:#111216;--text:#e6e6e6;--muted:#a0a0a0;--brand:#6ee7ff;--brand-2:#a78bfa;--border:#1f2430;--ok:#22c55e;--warn:#f59e0b;--danger:#ef4444}
+      *,*:before,*:after{box-sizing:border-box}
+      body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;line-height:1.6;color:var(--text);background:var(--bg)}
+      .container{width:min(100% - 2rem,1100px);margin-inline:auto}
+      .section{padding:72px 0}
+      .lead{color:var(--muted)}
+      .site-header{position:sticky;top:0;z-index:10;background:#0b0c10cc;border-bottom:1px solid var(--border);backdrop-filter:blur(6px)}
+      .header-inner{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.75rem 0}
+      .brand{display:flex;align-items:center;gap:.75rem;color:var(--text);text-decoration:none}
+      .brand .avatar{width:40px;height:40px;border-radius:50%;border:1px solid var(--border)}
+      .status-badges{display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0 1rem}
+      .status-badges span{padding:.35rem .6rem;border:1px solid var(--border);border-radius:999px;background:var(--paper)}
+      .status-table{width:100%;border-collapse:collapse}
+      .status-table th,.status-table td{text-align:left;padding:.6rem .5rem;border-bottom:1px solid var(--border)}
+      .status-table th{color:var(--muted);font-weight:600}
+      .ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--danger)}
+      .mono{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace}
+      .pill{border:1px solid var(--border);border-radius:999px;padding:.25rem .5rem}
+      .small{color:var(--muted);font-size:.9rem}
+      a.btn{display:inline-block;padding:.6rem .85rem;border:1px solid var(--border);border-radius:10px;color:var(--text);text-decoration:none}
+      a.btn:hover{border-color:var(--brand)}
+    </style>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="./" aria-label="Home">
+          <img src="favicon.svg" alt="Avatar" class="avatar" width="40" height="40" />
+          <span class="brand-text">
+            <strong>Service Status</strong>
+            <small style="display:block;color:var(--muted)">Uptime & Checks</small>
+          </span>
+        </a>
+        <a class="btn" href="https://github.com/" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </header>
+
+    <main class="section">
+      <div class="container">
+        <h1>Service Status</h1>
+        <p class="lead" id="summary">Loading latest status…</p>
+        <div class="status-badges" id="badges"></div>
+
+        <table class="status-table" aria-describedby="summary">
+          <thead>
+            <tr>
+              <th scope="col">Service</th>
+              <th scope="col">Endpoint</th>
+              <th scope="col">Status</th>
+              <th scope="col">Latency</th>
+              <th scope="col">Checked</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <p class="small" id="updatedAt"></p>
+      </div>
+    </main>
+
+    <script>
+      async function loadStatus() {
+        try {
+          const res = await fetch('./status.json?_=' + Date.now());
+          if (!res.ok) throw new Error('http');
+          const data = await res.json();
+          render(data);
+        } catch (e) {
+          document.getElementById('summary').textContent = 'Unable to load status.';
+        }
+      }
+
+      function render(data) {
+        const rows = document.getElementById('rows');
+        rows.innerHTML = '';
+        let up = 0, down = 0, warn = 0;
+        (data.checks || []).forEach(c => {
+          const tr = document.createElement('tr');
+          const s = c.ok ? 'Operational' : (c.warn ? 'Degraded' : 'Outage');
+          if (c.ok) up++; else if (c.warn) warn++; else down++;
+          tr.innerHTML = `
+            <td>${c.name || '-'}</td>
+            <td class="mono">${c.url}</td>
+            <td><span class="pill ${c.ok ? 'ok' : (c.warn ? 'warn' : 'bad')}">${s}</span></td>
+            <td>${typeof c.latency === 'number' ? c.latency + ' ms' : '-'}</td>
+            <td class="small">${new Date(c.time).toLocaleString()}</td>
+          `;
+          rows.appendChild(tr);
+        });
+        const summary = document.getElementById('summary');
+        const badges = document.getElementById('badges');
+        badges.innerHTML = '';
+        if (down === 0 && warn === 0) summary.textContent = 'All systems operational';
+        else if (down === 0 && warn > 0) summary.textContent = 'Degraded performance';
+        else summary.textContent = 'Partial outage';
+        const mk = (t) => { const s = document.createElement('span'); s.textContent = t; return s; };
+        badges.appendChild(mk(`Up: ${up}`));
+        badges.appendChild(mk(`Warn: ${warn}`));
+        badges.appendChild(mk(`Down: ${down}`));
+        document.getElementById('updatedAt').textContent = 'Last updated: ' + new Date(data.generatedAt || Date.now()).toLocaleString();
+      }
+
+      loadStatus();
+    </script>
+  </body>
+  </html>
